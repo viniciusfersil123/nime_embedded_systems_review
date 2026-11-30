@@ -1,0 +1,34 @@
+[
+  {
+    "abstract": "The guitar pick has traditionally been used to strike or rakethe strings of a guitar or bass, and in rarer instances, ashamisen, lute, or other stringed instrument. The pressure exerted on it, however, has until now been ignored.The MIDI Pick, an enhanced guitar pick, embraces this dimension, acting as a trigger for serial data, audio samples,MIDI messages 1, Max/MSP patches, and on/off messages.This added scope expands greatly the stringed instrumentplayer's musical dynamic in the studio or on stage.",
+    "keywords": "guitar, MIDI, pick, plectrum, wireless, bluetooth, ZigBee, Arduino, NIME, ITP ",
+    "url": "https://nime.org/proceedings/2007/nime2007_330.pdf",
+    "doi": "10.5281/zenodo.1179471",
+    "issn": "2220-4806",
+    "address": "New York City, NY, United States",
+    "year": "2007",
+    "booktitle": "Proceedings of the International Conference on New Interfaces for Musical Expression",
+    "pages": "330--333",
+    "title": "The MIDI Pick : Trigger Serial Data , Samples, and MIDI from a Guitar Pick",
+    "author": "Vanegas, Roy",
+    "ENTRYTYPE": "inproceedings",
+    "ID": "nime2007_Vanegas",
+    "bibtex": "@inproceedings{nime2007_Vanegas,\n  author = {Vanegas, Roy},\n  title = {The MIDI Pick : Trigger Serial Data , Samples, and MIDI from a Guitar Pick},\n  pages = {330--333},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  year = {2007},\n  address = {New York City, NY, United States},\n  issn = {2220-4806},\n  doi = {10.5281/zenodo.1179471},\n  url = {https://nime.org/proceedings/2007/nime2007_330.pdf},\n  keywords = {guitar, MIDI, pick, plectrum, wireless, bluetooth, ZigBee, Arduino, NIME, ITP },\n  abstract = {The guitar pick has traditionally been used to strike or rakethe strings of a guitar or bass, and in rarer instances, ashamisen, lute, or other stringed instrument. The pressure exerted on it, however, has until now been ignored.The MIDI Pick, an enhanced guitar pick, embraces this dimension, acting as a trigger for serial data, audio samples,MIDI messages 1, Max/MSP patches, and on/off messages.This added scope expands greatly the stringed instrumentplayer's musical dynamic in the studio or on stage.}\n}\n"
+  },
+  {
+    "abstract": "The Sound Flinger is an interactive sound spatialization instrument that allows users to touch and move sound. Users record audio loops from an mp3 player or other external source. By manipulating four motorized faders, users can control the locations of two virtual “sound objects” around a circle corresponding to the perimeter of a quadraphonic sound field. Physical models that simulate a spring-like interaction between each fader and the virtual sound objects generate haptic and aural feedback, allowing users to literally touch, wiggle, and fling sound around the room.",
+    "keywords": "arduino,beagleboard,ccrma,force feedback,haptics,jack,linux audio,multi-channel audio,nime,pd,pure data,satellite ccrma,sound spatialization",
+    "url": "https://nime.org/proceedings/2011/nime2011_138.pdf",
+    "doi": "10.5281/zenodo.1177981",
+    "issn": "2220-4806",
+    "address": "Oslo, Norway",
+    "year": "2011",
+    "booktitle": "Proceedings of the International Conference on New Interfaces for Musical Expression",
+    "pages": "138--139",
+    "title": "The Sound Flinger : A Haptic Spatializer",
+    "author": "Carlson, Chris and Marschner, Eli and Mccurry, Hunter",
+    "ENTRYTYPE": "inproceedings",
+    "ID": "nime2011_Carlson",
+    "bibtex": "@inproceedings{nime2011_Carlson,\n  author = {Carlson, Chris and Marschner, Eli and Mccurry, Hunter},\n  title = {The Sound Flinger : A Haptic Spatializer},\n  pages = {138--139},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  year = {2011},\n  address = {Oslo, Norway},\n  issn = {2220-4806},\n  doi = {10.5281/zenodo.1177981},\n  url = {https://nime.org/proceedings/2011/nime2011_138.pdf},\n  keywords = {arduino,beagleboard,ccrma,force feedback,haptics,jack,linux audio,multi-channel audio,nime,pd,pure data,satellite ccrma,sound spatialization},\n  abstract = {The Sound Flinger is an interactive sound spatialization instrument that allows users to touch and move sound. Users record audio loops from an mp3 player or other external source. By manipulating four motorized faders, users can control the locations of two virtual “sound objects” around a circle corresponding to the perimeter of a quadraphonic sound field. Physical models that simulate a spring-like interaction between each fader and the virtual sound objects generate haptic and aural feedback, allowing users to literally touch, wiggle, and fling sound around the room.}\n}\n"
+  }
+]
