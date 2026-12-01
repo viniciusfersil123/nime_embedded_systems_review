@@ -4,6 +4,8 @@
 import subprocess
 import sys
 import json
+import shutil
+import webbrowser
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, ttk
@@ -12,6 +14,7 @@ from tkinter import messagebox, ttk
 BASE_DIR = Path(__file__).resolve().parent
 SEARCH_SCRIPT = BASE_DIR / "search_papers.py"
 DEFINITIVE_PATH = BASE_DIR / "definitive_selection" / "selected_papers.json"
+REVIEW_PATH = BASE_DIR / "to_be_reviewed" / "papers_to_review.json"
 UNCHECKED = "☐"
 CHECKED = "☑"
 
@@ -23,8 +26,11 @@ class SearchApp(tk.Tk):
         self.geometry("1050x650")
         self.minsize(760, 450)
 
-        frame = ttk.Frame(self, padding=16)
-        frame.pack(fill="both", expand=True)
+        self.notebook = ttk.Notebook(self)
+        self.notebook.pack(fill="both", expand=True)
+
+        frame = ttk.Frame(self.notebook, padding=16)
+        self.notebook.add(frame, text="Search")
 
         ttk.Label(frame, text="Word or phrase to search:").pack(anchor="w")
         self.term_entry = ttk.Entry(frame, width=55)
@@ -54,18 +60,22 @@ class SearchApp(tk.Tk):
 
         table_frame = ttk.Frame(frame)
         table_frame.pack(fill="both", expand=True, pady=(12, 0))
-        columns = ("selected", "year", "title", "author")
+        columns = ("selected", "saved_status", "year", "title", "author", "url")
         self.results_table = ttk.Treeview(
             table_frame, columns=columns, show="headings", selectmode="browse"
         )
         self.results_table.heading("selected", text="Select")
+        self.results_table.heading("saved_status", text="Saved status")
         self.results_table.heading("year", text="Year")
         self.results_table.heading("title", text="Title")
         self.results_table.heading("author", text="Author")
+        self.results_table.heading("url", text="Article URL (click to open)")
         self.results_table.column("selected", width=42, minwidth=42, stretch=False, anchor="center")
+        self.results_table.column("saved_status", width=155, minwidth=130, stretch=False)
         self.results_table.column("year", width=75, minwidth=60, stretch=False)
         self.results_table.column("title", width=480, minwidth=220)
         self.results_table.column("author", width=260, minwidth=130)
+        self.results_table.column("url", width=360, minwidth=220)
 
         vertical_scroll = ttk.Scrollbar(
             table_frame, orient="vertical", command=self.results_table.yview
@@ -83,19 +93,272 @@ class SearchApp(tk.Tk):
         table_frame.rowconfigure(0, weight=1)
         table_frame.columnconfigure(0, weight=1)
         self.results_table.bind("<Double-1>", self.show_selected_record)
-        self.results_table.bind("<Button-1>", self.toggle_checkbox)
+        self.results_table.bind("<Button-1>", self.handle_table_click)
 
+        self.collection_records_by_table = {}
+        self.collection_sort = {}
+        self.selected_table = self._create_collection_tab("Selected")
+        self.review_table = self._create_collection_tab("To Review")
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+
+        selection_buttons = ttk.Frame(frame)
+        selection_buttons.pack(anchor="e", pady=(8, 0))
         self.add_selection_button = ttk.Button(
-            frame,
-            text="Add to definitive selection",
+            selection_buttons,
+            text="⭐ Add selected to definitive selection",
             command=self.add_checked_records,
         )
-        self.add_selection_button.pack(anchor="e", pady=(8, 0))
+        self.add_selection_button.pack(side="left", padx=(0, 8))
+        self.add_review_button = ttk.Button(
+            selection_buttons,
+            text="📝 Add selected to review queue",
+            command=self.add_reviewed_records,
+        )
+        self.add_review_button.pack(side="left", padx=(0, 8))
+        self.remove_selection_button = ttk.Button(
+            selection_buttons,
+            text="🗑️ Remove selected",
+            command=self.remove_checked_records,
+        )
+        self.remove_selection_button.pack(side="left")
 
         ttk.Label(frame, text="Select a row and double-click to view all record fields:").pack(
             anchor="w", pady=(8, 0)
         )
         self.term_entry.focus_set()
+
+    def _create_collection_tab(self, tab_title: str):
+        page = ttk.Frame(self.notebook, padding=16)
+        self.notebook.add(page, text=tab_title)
+        table_frame = ttk.Frame(page)
+        table_frame.pack(fill="both", expand=True)
+        columns = ("selected", "year", "title", "author", "url")
+        table = ttk.Treeview(table_frame, columns=columns, show="headings")
+        for column, title in (
+            ("selected", "Select"),
+            ("year", "Year"),
+            ("title", "Title"),
+            ("author", "Author"),
+            ("url", "Article URL (click to open)"),
+        ):
+            if column == "selected":
+                table.heading(column, text=title)
+            else:
+                table.heading(
+                    column,
+                    text=title,
+                    command=lambda column=column, table=table: self.sort_collection(table, column),
+                )
+        table.column("selected", width=55, minwidth=55, stretch=False, anchor="center")
+        table.column("year", width=75, minwidth=60, stretch=False)
+        table.column("title", width=480, minwidth=220)
+        table.column("author", width=260, minwidth=130)
+        table.column("url", width=360, minwidth=220)
+        vertical_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=table.yview)
+        horizontal_scroll = ttk.Scrollbar(table_frame, orient="horizontal", command=table.xview)
+        table.configure(yscrollcommand=vertical_scroll.set, xscrollcommand=horizontal_scroll.set)
+        table.grid(row=0, column=0, sticky="nsew")
+        vertical_scroll.grid(row=0, column=1, sticky="ns")
+        horizontal_scroll.grid(row=1, column=0, sticky="ew")
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+        ttk.Label(page, text="Double-click an article to view all fields.").pack(
+            anchor="w", pady=(8, 0)
+        )
+        actions = ttk.Frame(page)
+        actions.pack(anchor="e", pady=(8, 0))
+        ttk.Button(
+            actions,
+            text="Move to Selected",
+            command=lambda table=table: self.move_collection_checked(table, DEFINITIVE_PATH),
+        ).pack(side="left", padx=(0, 8))
+        ttk.Button(
+            actions,
+            text="Move to Review",
+            command=lambda table=table: self.move_collection_checked(table, REVIEW_PATH),
+        ).pack(side="left", padx=(0, 8))
+        ttk.Button(
+            actions,
+            text="Remove from all selections",
+            command=lambda table=table: self.remove_collection_checked(table),
+        ).pack(side="left")
+        table.bind("<Double-1>", self.show_collection_record)
+        table.bind("<Button-1>", lambda event, table=table: self.handle_collection_click(event, table))
+        self.collection_records_by_table[table] = {}
+        self.collection_sort[table] = (None, False)
+        self.collection_checked_by_table = getattr(self, "collection_checked_by_table", {})
+        self.collection_checked_by_table[table] = set()
+        return table
+
+    def sort_collection(self, table, column: str) -> None:
+        previous_column, descending = self.collection_sort[table]
+        descending = not descending if previous_column == column else False
+        self.collection_sort[table] = (column, descending)
+        self._apply_collection_sort(table)
+
+    def _apply_collection_sort(self, table) -> None:
+        column, descending = self.collection_sort[table]
+        if column is None:
+            return
+        labels = {
+            "year": "Year",
+            "title": "Title",
+            "author": "Author",
+            "url": "Article URL (click to open)",
+        }
+        for name, label in labels.items():
+            arrow = (" ▼" if descending else " ▲") if name == column else ""
+            table.heading(name, text=label + arrow)
+
+        items = list(table.get_children())
+        def sort_key(iid):
+            value = str(table.set(iid, column) or "").strip().casefold()
+            if column == "year":
+                try:
+                    return (0, int(value))
+                except ValueError:
+                    pass
+            return (1, value)
+
+        for index, iid in enumerate(sorted(items, key=sort_key, reverse=descending)):
+            table.move(iid, "", index)
+
+    def _on_tab_changed(self, _event=None) -> None:
+        if hasattr(self, "collection_records_by_table"):
+            self.refresh_collection_tabs()
+
+    def refresh_collection_tabs(self) -> None:
+        for table, path in (
+            (self.selected_table, DEFINITIVE_PATH),
+            (self.review_table, REVIEW_PATH),
+        ):
+            table.delete(*table.get_children())
+            self.collection_records_by_table[table] = {}
+            self.collection_checked_by_table[table].clear()
+            try:
+                if path.exists():
+                    with path.open(encoding="utf-8") as file:
+                        records = json.load(file)
+                    if not isinstance(records, list):
+                        raise ValueError(f"The JSON file must contain a list: {path}")
+                else:
+                    records = []
+            except (OSError, json.JSONDecodeError, ValueError) as error:
+                messagebox.showerror("Could not load collection", str(error))
+                continue
+            for record in records:
+                if not isinstance(record, dict):
+                    continue
+                iid = table.insert(
+                    "", "end", values=(UNCHECKED,
+                        record.get("year", ""), record.get("title", ""),
+                        record.get("author", ""), self._record_url(record),
+                    )
+                )
+                self.collection_records_by_table[table][iid] = record
+            self._apply_collection_sort(table)
+
+    def show_collection_record(self, event=None) -> None:
+        table = event.widget if event else None
+        if table is None:
+            return
+        selection = table.selection()
+        if not selection:
+            return
+        record = self.collection_records_by_table.get(table, {}).get(selection[0])
+        if record is not None:
+            self._show_record_details(record)
+
+    def handle_collection_click(self, event, table) -> None:
+        if table.identify_region(event.x, event.y) != "cell":
+            return
+        iid = table.identify_row(event.y)
+        column = table.identify_column(event.x)
+        if iid and column == "#1":
+            values = list(table.item(iid, "values"))
+            values[0] = UNCHECKED if values[0] == CHECKED else CHECKED
+            table.item(iid, values=values)
+            return "break"
+        if iid and column == "#5":
+            record = self.collection_records_by_table.get(table, {}).get(iid)
+            url = self._record_url(record) if record else ""
+            if url:
+                self.open_article_url(url)
+            return "break"
+
+    def _checked_collection_records(self, table) -> list:
+        records = self.collection_records_by_table.get(table, {})
+        return [
+            records[iid]
+            for iid in table.get_children()
+            if table.item(iid, "values")[0] == CHECKED and iid in records
+        ]
+
+    def move_collection_checked(self, table, destination: Path) -> None:
+        records = self._checked_collection_records(table)
+        if not records:
+            messagebox.showinfo("Move papers", "Select at least one paper.")
+            return
+        destination_name = "Selected" if destination == DEFINITIVE_PATH else "Review"
+        if self._move_or_remove_records(records, destination):
+            messagebox.showinfo("Move papers", f"Moved {len(records)} paper(s) to {destination_name}.")
+
+    def remove_collection_checked(self, table) -> None:
+        records = self._checked_collection_records(table)
+        if not records:
+            messagebox.showinfo("Remove papers", "Select at least one paper.")
+            return
+        if self._move_or_remove_records(records, None):
+            messagebox.showinfo("Remove papers", f"Removed {len(records)} paper(s) from all selections.")
+
+    def _move_or_remove_records(self, records: list, destination: Path | None) -> bool:
+        selected_ids = {self._record_identity(record) for record in records}
+        collections = {}
+        try:
+            for path in (DEFINITIVE_PATH, REVIEW_PATH):
+                if path.exists():
+                    with path.open(encoding="utf-8") as file:
+                        current = json.load(file)
+                    if not isinstance(current, list):
+                        raise ValueError(f"The JSON file must contain a list: {path}")
+                else:
+                    current = []
+                collections[path] = [
+                    item for item in current
+                    if not isinstance(item, dict)
+                    or self._record_identity(item) not in selected_ids
+                ]
+
+            if destination is not None:
+                destination_items = collections[destination]
+                present_ids = {
+                    self._record_identity(item)
+                    for item in destination_items
+                    if isinstance(item, dict)
+                }
+                for record in records:
+                    identity = self._record_identity(record)
+                    if identity not in present_ids:
+                        saved_record = dict(record)
+                        if destination == DEFINITIVE_PATH and self.term_entry.get().strip():
+                            saved_record.setdefault("search_keyword", self.term_entry.get().strip())
+                        destination_items.append(saved_record)
+                        present_ids.add(identity)
+
+            for path, items in collections.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("w", encoding="utf-8") as file:
+                    json.dump(items, file, ensure_ascii=False, indent=2)
+                    file.write("\n")
+            self.refresh_collection_tabs()
+            if self.results_table.get_children():
+                self.populate_results([
+                    self.records_by_iid[iid] for iid in self.results_table.get_children()
+                ])
+            return True
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror("Could not update collections", str(error))
+            return False
 
     def show_selected_record(self, _event=None) -> None:
         selection = self.results_table.selection()
@@ -105,6 +368,9 @@ class SearchApp(tk.Tk):
         if record is None:
             return
 
+        self._show_record_details(record)
+
+    def _show_record_details(self, record: dict) -> None:
         details = tk.Toplevel(self)
         details.title(str(record.get("title") or "Paper details"))
         details.geometry("800x550")
@@ -116,17 +382,50 @@ class SearchApp(tk.Tk):
         text.insert("1.0", json.dumps(record, ensure_ascii=False, indent=2))
         text.configure(state="disabled")
 
-    def toggle_checkbox(self, event) -> None:
+    def handle_table_click(self, event) -> None:
         if self.results_table.identify_region(event.x, event.y) != "cell":
             return
-        if self.results_table.identify_column(event.x) != "#1":
-            return
         iid = self.results_table.identify_row(event.y)
-        if iid:
+        column = self.results_table.identify_column(event.x)
+        if iid and column == "#1":
             values = list(self.results_table.item(iid, "values"))
             values[0] = UNCHECKED if values[0] == CHECKED else CHECKED
             self.results_table.item(iid, values=values)
-        return "break"
+            return "break"
+        if iid and column == "#6":
+            record = self.records_by_iid.get(iid)
+            url = self._record_url(record) if record else ""
+            if url:
+                self.open_article_url(url)
+            return "break"
+
+    @staticmethod
+    def _record_url(record: dict) -> str:
+        url = str(record.get("url") or "").strip()
+        if url:
+            return url
+        doi = str(record.get("doi") or "").strip()
+        if doi:
+            return f"https://doi.org/{doi.removeprefix('https://doi.org/').removeprefix('http://doi.org/')}"
+        return ""
+
+    @staticmethod
+    def open_article_url(url: str) -> None:
+        chrome = next(
+            (
+                shutil.which(name)
+                for name in ("google-chrome", "google-chrome-stable", "chrome")
+                if shutil.which(name)
+            ),
+            None,
+        )
+        try:
+            if chrome:
+                subprocess.Popen([chrome, url])
+            else:
+                webbrowser.open(url)
+        except OSError as error:
+            messagebox.showerror("Could not open article", str(error))
 
     @staticmethod
     def _record_identity(record: dict) -> str:
@@ -142,47 +441,120 @@ class SearchApp(tk.Tk):
         )
 
     def add_checked_records(self) -> None:
-        selected = [
+        self._add_checked_records_to(DEFINITIVE_PATH, "Definitive selection")
+
+    def add_reviewed_records(self) -> None:
+        self._add_checked_records_to(REVIEW_PATH, "Review queue")
+
+    def remove_checked_records(self) -> None:
+        selected = self._checked_records()
+        if not selected:
+            messagebox.showinfo("Remove selected", "Select at least one paper.")
+            return
+
+        selected_ids = {self._record_identity(record) for record in selected}
+        current_records = [
+            self.records_by_iid[iid] for iid in self.results_table.get_children()
+        ]
+        try:
+            removed = 0
+            for saved_path in (DEFINITIVE_PATH, REVIEW_PATH):
+                if not saved_path.exists():
+                    continue
+                with saved_path.open(encoding="utf-8") as file:
+                    saved_records = json.load(file)
+                if not isinstance(saved_records, list):
+                    raise ValueError(f"The JSON file must contain a list: {saved_path}")
+                remaining = []
+                for record in saved_records:
+                    if isinstance(record, dict) and self._record_identity(record) in selected_ids:
+                        removed += 1
+                    else:
+                        remaining.append(record)
+                with saved_path.open("w", encoding="utf-8") as file:
+                    json.dump(remaining, file, ensure_ascii=False, indent=2)
+                    file.write("\n")
+
+            # Applying an action clears the checkboxes so the next action starts
+            # with no stale selection.
+            self.populate_results(current_records)
+            self.refresh_collection_tabs()
+            self.status.configure(text=f"Removed {removed} saved paper entry/entries.")
+            messagebox.showinfo("Remove selected", f"Removed {removed} saved paper entry/entries.")
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror("Could not remove papers", str(error))
+
+    def _checked_records(self) -> list:
+        return [
             self.records_by_iid[iid]
             for iid in self.results_table.get_children()
             if self.results_table.item(iid, "values")[0] == CHECKED
             and iid in self.records_by_iid
         ]
+
+    def _add_checked_records_to(self, destination: Path, destination_name: str) -> None:
+        selected = self._checked_records()
         if not selected:
-            messagebox.showinfo("Definitive selection", "Select at least one paper.")
+            messagebox.showinfo(destination_name, "Select at least one paper.")
             return
 
         try:
-            DEFINITIVE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            if DEFINITIVE_PATH.exists():
-                with DEFINITIVE_PATH.open(encoding="utf-8") as file:
-                    definitive = json.load(file)
-                if not isinstance(definitive, list):
-                    raise ValueError("The definitive JSON file must contain a list.")
-            else:
-                definitive = []
+            collections = {}
+            for path, name in (
+                (DEFINITIVE_PATH, "Definitive selection"),
+                (REVIEW_PATH, "Review queue"),
+            ):
+                if path.exists():
+                    with path.open(encoding="utf-8") as file:
+                        records = json.load(file)
+                    if not isinstance(records, list):
+                        raise ValueError(f"The JSON file for {name} must contain a list.")
+                else:
+                    records = []
+                collections[path] = records
 
+            selected_ids = {self._record_identity(record) for record in selected}
+            other_destination = REVIEW_PATH if destination == DEFINITIVE_PATH else DEFINITIVE_PATH
+            collections[other_destination] = [
+                record
+                for record in collections[other_destination]
+                if not isinstance(record, dict)
+                or self._record_identity(record) not in selected_ids
+            ]
+
+            destination_records = collections[destination]
             identities = {
                 self._record_identity(record)
-                for record in definitive
+                for record in destination_records
                 if isinstance(record, dict)
             }
             added = 0
+            search_keyword = self.term_entry.get().strip()
             for record in selected:
                 identity = self._record_identity(record)
                 if identity not in identities:
-                    definitive.append(record)
+                    saved_record = dict(record)
+                    if destination == DEFINITIVE_PATH:
+                        saved_record["search_keyword"] = search_keyword
+                    destination_records.append(saved_record)
                     identities.add(identity)
                     added += 1
 
-            with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
-                json.dump(definitive, file, ensure_ascii=False, indent=2)
-                file.write("\n")
-            self.populate_results([self.records_by_iid[iid] for iid in self.results_table.get_children()])
-            self.status.configure(text=f"Added {added} paper(s) to the definitive selection.")
+            for path, records in collections.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("w", encoding="utf-8") as file:
+                    json.dump(records, file, ensure_ascii=False, indent=2)
+                    file.write("\n")
+
+            current_records = [
+                self.records_by_iid[iid] for iid in self.results_table.get_children()
+            ]
+            self.populate_results(current_records)
+            self.refresh_collection_tabs()
+            self.status.configure(text=f"Added {added} paper(s) to {destination_name.lower()}.")
             messagebox.showinfo(
-                "Definitive selection",
-                f"Added {added} paper(s). Total: {len(definitive)}.\n{DEFINITIVE_PATH}",
+                destination_name,
+                f"Added {added} paper(s). Total: {len(destination_records)}.\n{destination}",
             )
         except (OSError, json.JSONDecodeError, ValueError) as error:
             messagebox.showerror("Could not save selection", str(error))
@@ -240,33 +612,53 @@ class SearchApp(tk.Tk):
         filename_term = re.sub(r"[^\w.-]+", "_", term, flags=re.UNICODE).strip("._")
         return (filename_term[:80] or "vazio")
 
-    def populate_results(self, records: list) -> None:
+    def populate_results(self, records: list, selected_ids: set | None = None) -> None:
         self.results_table.delete(*self.results_table.get_children())
         self.records_by_iid = {}
+        selected_ids = selected_ids or set()
         definitive_ids = set()
+        review_ids = set()
         try:
-            if DEFINITIVE_PATH.exists():
-                with DEFINITIVE_PATH.open(encoding="utf-8") as file:
-                    definitive = json.load(file)
-                if isinstance(definitive, list):
-                    definitive_ids = {
+            for saved_path, destination_ids in (
+                (DEFINITIVE_PATH, definitive_ids),
+                (REVIEW_PATH, review_ids),
+            ):
+                if not saved_path.exists():
+                    continue
+                with saved_path.open(encoding="utf-8") as file:
+                    saved_records = json.load(file)
+                if isinstance(saved_records, list):
+                    destination_ids.update(
                         self._record_identity(record)
-                        for record in definitive
+                        for record in saved_records
                         if isinstance(record, dict)
-                    }
+                    )
         except (OSError, json.JSONDecodeError):
             pass
         for record in records:
             if not isinstance(record, dict):
                 continue
+            identity = self._record_identity(record)
+            in_definitive = identity in definitive_ids
+            in_review = identity in review_ids
+            if in_definitive and in_review:
+                saved_status = "⭐ Definitive + 📝 Review"
+            elif in_definitive:
+                saved_status = "⭐ Definitive"
+            elif in_review:
+                saved_status = "📝 Review"
+            else:
+                saved_status = ""
             iid = self.results_table.insert(
                 "",
                 "end",
                 values=(
-                    CHECKED if self._record_identity(record) in definitive_ids else UNCHECKED,
+                    CHECKED if identity in selected_ids else UNCHECKED,
+                    saved_status,
                     record.get("year", ""),
                     record.get("title", ""),
                     record.get("author", ""),
+                    self._record_url(record),
                 ),
             )
             self.records_by_iid[iid] = record
