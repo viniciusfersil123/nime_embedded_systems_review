@@ -162,9 +162,8 @@ class SearchApp(tk.Tk):
         horizontal_scroll.grid(row=1, column=0, sticky="ew")
         table_frame.rowconfigure(0, weight=1)
         table_frame.columnconfigure(0, weight=1)
-        ttk.Label(page, text="Double-click an article to view all fields.").pack(
-            anchor="w", pady=(8, 0)
-        )
+        count_label = ttk.Label(page, text="Double-click an article to view all fields. Total: 0 papers.")
+        count_label.pack(anchor="w", pady=(8, 0))
         actions = ttk.Frame(page)
         actions.pack(anchor="e", pady=(8, 0))
         ttk.Button(
@@ -185,6 +184,8 @@ class SearchApp(tk.Tk):
         table.bind("<Double-1>", self.show_collection_record)
         table.bind("<Button-1>", lambda event, table=table: self.handle_collection_click(event, table))
         self.collection_records_by_table[table] = {}
+        self.collection_count_labels = getattr(self, "collection_count_labels", {})
+        self.collection_count_labels[table] = count_label
         self.collection_sort[table] = (None, False)
         self.collection_checked_by_table = getattr(self, "collection_checked_by_table", {})
         self.collection_checked_by_table[table] = set()
@@ -256,6 +257,10 @@ class SearchApp(tk.Tk):
                     )
                 )
                 self.collection_records_by_table[table][iid] = record
+            count = len(self.collection_records_by_table[table])
+            self.collection_count_labels[table].configure(
+                text=f"Double-click an article to view all fields. Total: {count} papers."
+            )
             self._apply_collection_sort(table)
 
     def show_collection_record(self, event=None) -> None:
@@ -585,7 +590,7 @@ class SearchApp(tk.Tk):
             )
             if result.returncode == 0:
                 output = result.stdout.strip()
-                output_path = BASE_DIR / "output" / f"resultados_{self._filename_term(term)}.json"
+                output_path = BASE_DIR / "output" / f"results_{self._filename_term(term)}.json"
                 try:
                     with output_path.open(encoding="utf-8") as file:
                         records = json.load(file)
@@ -610,7 +615,7 @@ class SearchApp(tk.Tk):
         import re
 
         filename_term = re.sub(r"[^\w.-]+", "_", term, flags=re.UNICODE).strip("._")
-        return (filename_term[:80] or "vazio")
+        return (filename_term[:80] or "empty")
 
     def populate_results(self, records: list, selected_ids: set | None = None) -> None:
         self.results_table.delete(*self.results_table.get_children())

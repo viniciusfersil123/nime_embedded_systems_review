@@ -35,18 +35,18 @@ def contains_term(value: Any, term: str, case_sensitive: bool, exact: bool) -> b
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Busca uma palavra nos registros de nime_papers.json (sem diferenciar maiúsculas)."
+        description="Search paper records in nime_papers.json (case-insensitive by default)."
     )
-    parser.add_argument("palavra", help="Palavra ou trecho que você quer procurar")
+    parser.add_argument("term", help="Word or phrase to search for")
     parser.add_argument(
         "--case-sensitive",
         action="store_true",
-        help="Diferencia letras maiúsculas e minúsculas",
+        help="Match uppercase and lowercase letters separately",
     )
     parser.add_argument(
         "--exact",
         action="store_true",
-        help="Exige correspondência da palavra/expressão inteira dentro do campo",
+        help="Match the whole word or phrase within a field",
     )
     args = parser.parse_args()
 
@@ -58,17 +58,17 @@ def main() -> None:
         with input_path.open(encoding="utf-8") as file:
             papers = json.load(file)
     except FileNotFoundError:
-        parser.error(f"arquivo não encontrado: {input_path}")
+        parser.error(f"File not found: {input_path}")
     except json.JSONDecodeError as error:
-        parser.error(f"JSON inválido em {input_path}: {error}")
+        parser.error(f"Invalid JSON in {input_path}: {error}")
 
     if not isinstance(papers, list):
-        parser.error("o arquivo nime_papers.json deve conter uma lista de objetos")
+        parser.error("nime_papers.json must contain a list of objects")
 
     matches = [
         paper
         for paper in papers
-        if contains_term(paper, args.palavra, args.case_sensitive, args.exact)
+        if contains_term(paper, args.term, args.case_sensitive, args.exact)
     ]
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -80,15 +80,15 @@ def main() -> None:
             item.unlink()
 
     # Keep the search term recognizable while ensuring it is a safe filename.
-    filename_term = re.sub(r"[^\w.-]+", "_", args.palavra, flags=re.UNICODE).strip("._")
-    filename_term = filename_term[:80] or "vazio"
-    output_path = output_dir / f"resultados_{filename_term}.json"
+    filename_term = re.sub(r"[^\w.-]+", "_", args.term, flags=re.UNICODE).strip("._")
+    filename_term = filename_term[:80] or "empty"
+    output_path = output_dir / f"results_{filename_term}.json"
 
     with output_path.open("w", encoding="utf-8") as file:
         json.dump(matches, file, ensure_ascii=False, indent=2)
         file.write("\n")
 
-    print(f"{len(matches)} registro(s) encontrado(s). Resultado: {output_path}")
+    print(f"{len(matches)} paper(s) found. Results: {output_path}")
 
 
 if __name__ == "__main__":
