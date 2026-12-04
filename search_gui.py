@@ -97,6 +97,7 @@ class SearchApp(tk.Tk):
 
         self.collection_records_by_table = {}
         self.collection_sort = {}
+        self.selected_undo_stack = []
         self.selected_table = self._create_collection_tab("Selected")
         self.review_table = self._create_collection_tab("To Review")
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
@@ -164,6 +165,16 @@ class SearchApp(tk.Tk):
         table_frame.columnconfigure(0, weight=1)
         count_label = ttk.Label(page, text="Double-click an article to view all fields. Total: 0 papers.")
         count_label.pack(anchor="w", pady=(8, 0))
+        if tab_title == "Selected":
+            filter_bar = ttk.Frame(page)
+            filter_bar.pack(fill="x", pady=(8, 0))
+            ttk.Label(filter_bar, text="Negative terms (comma-separated):").pack(side="left")
+            self.negative_term_entry = ttk.Entry(filter_bar)
+            self.negative_term_entry.pack(side="left", fill="x", expand=True, padx=8)
+            self.negative_term_entry.bind("<Return>", lambda _event: self.exclude_selected_by_term())
+            ttk.Button(filter_bar, text="Exclude matching papers", command=self.exclude_selected_by_term).pack(side="left")
+            self.undo_selected_button = ttk.Button(filter_bar, text="Undo", command=self.undo_selected_exclusion, state="disabled")
+            self.undo_selected_button.pack(side="left", padx=(8, 0))
         actions = ttk.Frame(page)
         actions.pack(anchor="e", pady=(8, 0))
         ttk.Button(
@@ -262,6 +273,54 @@ class SearchApp(tk.Tk):
                 text=f"Double-click an article to view all fields. Total: {count} papers."
             )
             self._apply_collection_sort(table)
+
+    def exclude_selected_by_term(self) -> None:
+        terms = [term.strip().casefold() for term in self.negative_term_entry.get().split(",") if term.strip()]
+        if not terms:
+            messagebox.showinfo("Exclude papers", "Enter a negative term.")
+            return
+        try:
+            with DEFINITIVE_PATH.open(encoding="utf-8") as file:
+                records = json.load(file)
+            if not isinstance(records, list):
+                raise ValueError(f"The JSON file must contain a list: {DEFINITIVE_PATH}")
+            def matches(record):
+                if not isinstance(record, dict):
+                    return False
+                searchable = " ".join(str(value) for value in record.values() if value is not None).casefold()
+                return any(term in searchable for term in terms)
+            removed = [record for record in records if matches(record)]
+            if not removed:
+                messagebox.showinfo("Exclude papers", "No selected papers contain any of these terms.")
+                return
+            self.selected_undo_stack.append(records)
+            remaining = [record for record in records if not matches(record)]
+            with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
+                json.dump(remaining, file, ensure_ascii=False, indent=2)
+                file.write("\n")
+            self.refresh_collection_tabs()
+            self.undo_selected_button.configure(state="normal")
+            messagebox.showinfo(
+                "Exclude papers",
+                f"Removed {len(removed)} paper(s) matching: {', '.join(terms)}.",
+            )
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror("Could not exclude papers", str(error))
+
+    def undo_selected_exclusion(self) -> None:
+        if not self.selected_undo_stack:
+            return
+        previous = self.selected_undo_stack.pop()
+        try:
+            with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
+                json.dump(previous, file, ensure_ascii=False, indent=2)
+                file.write("\n")
+            self.refresh_collection_tabs()
+            if not self.selected_undo_stack:
+                self.undo_selected_button.configure(state="disabled")
+        except OSError as error:
+            self.selected_undo_stack.append(previous)
+            messagebox.showerror("Could not undo exclusion", str(error))
 
     def show_collection_record(self, event=None) -> None:
         table = event.widget if event else None

@@ -1,0 +1,20 @@
+[
+  {
+    "abstract": "Although several Digital Musical Instruments (DMIs) have been presented at NIME, very few of them remain accessible to the community. Rebuilding a DMI is often a necessary step to allow for performance with NIMEs. Rebuilding a DMI exactly similar to its original, however, might not be possible due to technology obsolescence, lack of documentation or other reasons. It might then be interesting to re-interpret a DMI and build an instrument inspired by the original one, creating novel performance opportunities. This paper presents the challenges and approaches involved in rebuilding and re-interpreting an existing DMI, The Sponge by Martin Marier. The rebuilt versions make use of newer/improved technology and customized design aspects like addition of vibrotactile feedback and implementation of different mapping strategies. It also discusses the implications of embedding sound synthesis within the DMI, by using the Prynth framework and further presents a comparison between this approach and the more traditional ground-up approach. As a result of the evaluation and comparison of the two rebuilt DMIs, we present a third version which combines the benefits and discuss performance issues with these devices.",
+    "url": "https://nime.org/proceedings/2019/nime2019_paper008.pdf",
+    "doi": "10.5281/zenodo.3672858",
+    "issn": "2220-4806",
+    "address": "Porto Alegre, Brazil",
+    "publisher": "UFRGS",
+    "month": "June",
+    "year": "2019",
+    "editor": "Marcelo Queiroz and Anna Xambó Sedó",
+    "booktitle": "Proceedings of the International Conference on New Interfaces for Musical Expression",
+    "pages": "37--42",
+    "title": "Rebuilding and Reinterpreting a Digital Musical Instrument --- The Sponge",
+    "author": "Ajin Jiji Tom and Harish Jayanth Venkatesan and Ivan Franco and Marcelo Wanderley",
+    "ENTRYTYPE": "inproceedings",
+    "ID": "nime2019_Tom",
+    "bibtex": "@inproceedings{nime2019_Tom,\n  author = {Ajin Jiji Tom and Harish Jayanth Venkatesan and Ivan Franco and Marcelo Wanderley},\n  title = {Rebuilding and Reinterpreting a Digital Musical Instrument --- The Sponge},\n  pages = {37--42},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  editor = {Marcelo Queiroz and Anna Xambó Sedó},\n  year = {2019},\n  month = {June},\n  publisher = {UFRGS},\n  address = {Porto Alegre, Brazil},\n  issn = {2220-4806},\n  doi = {10.5281/zenodo.3672858},\n  url = {https://nime.org/proceedings/2019/nime2019_paper008.pdf},\n  abstract = {Although several Digital Musical Instruments (DMIs) have been presented at NIME, very few of them remain accessible to the community. Rebuilding a DMI is often a necessary step to allow for performance with NIMEs. Rebuilding a DMI exactly similar to its original, however, might not be possible due to technology obsolescence, lack of documentation or other reasons. It might then be interesting to re-interpret a DMI and build an instrument inspired by the original one, creating novel performance opportunities. This paper presents the challenges and approaches involved in rebuilding and re-interpreting an existing DMI, The Sponge by Martin Marier. The rebuilt versions make use of newer/improved technology and customized design aspects like addition of vibrotactile feedback and implementation of different mapping strategies. It also discusses the implications of embedding sound synthesis within the DMI, by using the Prynth framework and further presents a comparison between this approach and the more traditional ground-up approach. As a result of the evaluation and comparison of the two rebuilt DMIs, we present a third version which combines the benefits and discuss performance issues with these devices.}\n}\n"
+  }
+]
