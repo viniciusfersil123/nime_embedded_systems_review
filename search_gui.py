@@ -14,6 +14,8 @@ from tkinter import messagebox, ttk
 BASE_DIR = Path(__file__).resolve().parent
 SEARCH_SCRIPT = BASE_DIR / "search_papers.py"
 DEFINITIVE_PATH = BASE_DIR / "definitive_selection" / "selected_papers.json"
+EXCLUSION_TERMS_PATH = BASE_DIR / "definitive_selection" / "negative_terms.json"
+EXCLUDED_RECORDS_PATH = BASE_DIR / "definitive_selection" / "excluded_papers.json"
 REVIEW_PATH = BASE_DIR / "to_be_reviewed" / "papers_to_review.json"
 UNCHECKED = "☐"
 CHECKED = "☑"
@@ -166,6 +168,15 @@ class SearchApp(tk.Tk):
         count_label = ttk.Label(page, text="Double-click an article to view all fields. Total: 0 papers.")
         count_label.pack(anchor="w", pady=(8, 0))
         if tab_title == "Selected":
+            self.inclusion_terms_var = tk.StringVar(value="Inclusion terms: (none)")
+            ttk.Label(
+                page,
+                textvariable=self.inclusion_terms_var,
+                wraplength=950,
+                justify="left",
+            ).pack(anchor="w", fill="x", pady=(8, 0))
+            self.exclusion_terms_frame = ttk.Frame(page)
+            self.exclusion_terms_frame.pack(fill="x", pady=(8, 0))
             filter_bar = ttk.Frame(page)
             filter_bar.pack(fill="x", pady=(8, 0))
             ttk.Label(filter_bar, text="Negative terms (comma-separated):").pack(side="left")
@@ -272,10 +283,170 @@ class SearchApp(tk.Tk):
             self.collection_count_labels[table].configure(
                 text=f"Double-click an article to view all fields. Total: {count} papers."
             )
+            if table is self.selected_table:
+                inclusion_terms = []
+                seen_terms = set()
+                for record in self.collection_records_by_table[table].values():
+                    term = str(record.get("search_keyword") or "").strip()
+                    normalized = term.casefold()
+                    if term and normalized not in seen_terms:
+                        inclusion_terms.append(term)
+                        seen_terms.add(normalized)
+                display_terms = ", ".join(inclusion_terms) if inclusion_terms else "(none)"
+                self.inclusion_terms_var.set(f"Inclusion terms: {display_terms}")
+                self._refresh_exclusion_terms()
             self._apply_collection_sort(table)
 
+    def _load_exclusion_terms(self) -> list[str]:
+        if not EXCLUSION_TERMS_PATH.exists():
+            return []
+        with EXCLUSION_TERMS_PATH.open(encoding="utf-8") as file:
+            terms = json.load(file)
+        if not isinstance(terms, list) or not all(isinstance(term, str) for term in terms):
+            raise ValueError(f"The exclusion terms file must contain a list of strings: {EXCLUSION_TERMS_PATH}")
+        return terms
+
+    def _save_exclusion_terms(self, terms: list[str]) -> None:
+        EXCLUSION_TERMS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with EXCLUSION_TERMS_PATH.open("w", encoding="utf-8") as file:
+            json.dump(terms, file, ensure_ascii=False, indent=2)
+            file.write("\n")
+
+    def _load_excluded_records(self) -> list[dict]:
+        if not EXCLUDED_RECORDS_PATH.exists():
+            return []
+        with EXCLUDED_RECORDS_PATH.open(encoding="utf-8") as file:
+            excluded = json.load(file)
+        if not isinstance(excluded, list):
+            raise ValueError(f"The excluded papers file must contain a list: {EXCLUDED_RECORDS_PATH}")
+        return excluded
+
+    def _save_excluded_records(self, excluded: list[dict]) -> None:
+        EXCLUDED_RECORDS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with EXCLUDED_RECORDS_PATH.open("w", encoding="utf-8") as file:
+            json.dump(excluded, file, ensure_ascii=False, indent=2)
+            file.write("\n")
+
+    def _push_selection_undo(self, records: list, terms: list[str], excluded: list[dict]) -> None:
+        snapshot = json.loads(json.dumps({"records": records, "terms": terms, "excluded": excluded}))
+        self.selected_undo_stack.append(snapshot)
+
+    def _refresh_exclusion_terms(self) -> None:
+        for child in self.exclusion_terms_frame.winfo_children():
+            child.destroy()
+        try:
+            terms = self._load_exclusion_terms()
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            ttk.Label(self.exclusion_terms_frame, text=f"Could not load exclusion terms: {error}").pack(anchor="w")
+            return
+        ttk.Label(self.exclusion_terms_frame, text="Exclusion terms:").pack(side="left", anchor="n")
+        if not terms:
+            ttk.Label(self.exclusion_terms_frame, text="(none)").pack(side="left", padx=(6, 0))
+            return
+        for term in terms:
+            chip = ttk.Frame(self.exclusion_terms_frame)
+            chip.pack(side="left", padx=(6, 0))
+            ttk.Label(chip, text=term).pack(side="left")
+            tk.Button(
+                chip,
+                text="×",
+                command=lambda term=term: self.remove_exclusion_term(term),
+                relief="flat",
+                borderwidth=0,
+                padx=5,
+                pady=0,
+                cursor="hand2",
+                takefocus=True,
+            ).pack(side="left")
+
+    def _show_exclusion_results(self, removed_matches: list[tuple[dict, list[str]]]) -> None:
+        dialog = tk.Toplevel(self)
+        dialog.title("Excluded papers")
+        dialog.geometry("820x440")
+        dialog.minsize(580, 300)
+        dialog.transient(self)
+
+        ttk.Label(
+            dialog,
+            text=f"Excluded {len(removed_matches)} paper(s). Matching exclusion terms are listed below:",
+            padding=(12, 12, 12, 8),
+        ).pack(anchor="w")
+
+        frame = ttk.Frame(dialog, padding=(12, 0, 12, 8))
+        frame.pack(fill="both", expand=True)
+        columns = ("year", "title", "terms")
+        table = ttk.Treeview(frame, columns=columns, show="headings")
+        table.heading("year", text="Year")
+        table.heading("title", text="Article")
+        table.heading("terms", text="Matching exclusion term(s)")
+        table.column("year", width=70, minwidth=55, stretch=False, anchor="center")
+        table.column("title", width=400, minwidth=180)
+        table.column("terms", width=280, minwidth=140)
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=table.yview)
+        table.configure(yscrollcommand=scrollbar.set)
+        table.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        frame.rowconfigure(0, weight=1)
+        frame.columnconfigure(0, weight=1)
+
+        for record, matched_terms in removed_matches:
+            table.insert(
+                "",
+                "end",
+                values=(record.get("year", ""), record.get("title", "Untitled"), ", ".join(matched_terms)),
+            )
+
+        ttk.Button(dialog, text="Close", command=dialog.destroy).pack(anchor="e", padx=12, pady=(0, 12))
+        dialog.grab_set()
+
+    def remove_exclusion_term(self, term: str) -> None:
+        try:
+            with DEFINITIVE_PATH.open(encoding="utf-8") as file:
+                records = json.load(file)
+            if not isinstance(records, list):
+                raise ValueError(f"The JSON file must contain a list: {DEFINITIVE_PATH}")
+            terms = self._load_exclusion_terms()
+            excluded = self._load_excluded_records()
+            active_terms = [saved for saved in terms if saved.casefold() != term.casefold()]
+            if len(active_terms) == len(terms):
+                self._refresh_exclusion_terms()
+                return
+            self._push_selection_undo(records, terms, excluded)
+            selected_ids = {self._record_identity(record) for record in records if isinstance(record, dict)}
+            restored = []
+            remaining_excluded = []
+            for entry in excluded:
+                if not isinstance(entry, dict) or not isinstance(entry.get("record"), dict):
+                    continue
+                excluded_by = entry.get("excluded_by", [])
+                if not isinstance(excluded_by, list):
+                    excluded_by = []
+                excluded_by = [saved for saved in excluded_by if saved.casefold() != term.casefold()]
+                if excluded_by:
+                    entry["excluded_by"] = excluded_by
+                    remaining_excluded.append(entry)
+                else:
+                    record = entry["record"]
+                    identity = self._record_identity(record)
+                    if identity not in selected_ids:
+                        records.append(record)
+                        selected_ids.add(identity)
+                        restored.append(record)
+            with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
+                json.dump(records, file, ensure_ascii=False, indent=2)
+                file.write("\n")
+            self._save_exclusion_terms(active_terms)
+            self._save_excluded_records(remaining_excluded)
+            self._refresh_exclusion_terms()
+            self.refresh_collection_tabs()
+            self.undo_selected_button.configure(state="normal")
+            if restored:
+                messagebox.showinfo("Restore papers", f"Restored {len(restored)} paper(s) after removing '{term}'.")
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror("Could not remove exclusion term", str(error))
+
     def exclude_selected_by_term(self) -> None:
-        terms = [term.strip().casefold() for term in self.negative_term_entry.get().split(",") if term.strip()]
+        terms = [term.strip() for term in self.negative_term_entry.get().split(",") if term.strip()]
         if not terms:
             messagebox.showinfo("Exclude papers", "Enter a negative term.")
             return
@@ -284,26 +455,60 @@ class SearchApp(tk.Tk):
                 records = json.load(file)
             if not isinstance(records, list):
                 raise ValueError(f"The JSON file must contain a list: {DEFINITIVE_PATH}")
-            def matches(record):
+            saved_terms = self._load_exclusion_terms()
+            excluded = self._load_excluded_records()
+            saved_term_keys = {term.casefold() for term in saved_terms}
+            for term in terms:
+                if term.casefold() not in saved_term_keys:
+                    saved_terms.append(term)
+                    saved_term_keys.add(term.casefold())
+            match_terms = [term.casefold() for term in terms]
+            def matching_terms(record):
                 if not isinstance(record, dict):
-                    return False
+                    return []
                 searchable = " ".join(str(value) for value in record.values() if value is not None).casefold()
-                return any(term in searchable for term in terms)
-            removed = [record for record in records if matches(record)]
-            if not removed:
+                return [original for original, normalized in zip(terms, match_terms) if normalized in searchable]
+            removed_matches = [(record, matching_terms(record)) for record in records]
+            removed_matches = [(record, hits) for record, hits in removed_matches if hits]
+            archived_by_id = {
+                self._record_identity(entry["record"]): entry
+                for entry in excluded
+                if isinstance(entry, dict) and isinstance(entry.get("record"), dict)
+            }
+            for record, hits in removed_matches:
+                identity = self._record_identity(record)
+                entry = archived_by_id.get(identity)
+                if entry is None:
+                    entry = {"record": record, "excluded_by": []}
+                    excluded.append(entry)
+                    archived_by_id[identity] = entry
+                existing = {saved.casefold() for saved in entry.get("excluded_by", []) if isinstance(saved, str)}
+                entry["excluded_by"] = list(entry.get("excluded_by", [])) + [hit for hit in hits if hit.casefold() not in existing]
+            # Previously excluded records may also match this newly applied term.
+            for entry in excluded:
+                record = entry.get("record") if isinstance(entry, dict) else None
+                if not isinstance(record, dict):
+                    continue
+                hits = matching_terms(record)
+                existing = {saved.casefold() for saved in entry.get("excluded_by", []) if isinstance(saved, str)}
+                entry["excluded_by"] = list(entry.get("excluded_by", [])) + [hit for hit in hits if hit.casefold() not in existing]
+            if not removed_matches:
+                self._save_exclusion_terms(saved_terms)
+                self._save_excluded_records(excluded)
+                self._refresh_exclusion_terms()
                 messagebox.showinfo("Exclude papers", "No selected papers contain any of these terms.")
                 return
-            self.selected_undo_stack.append(records)
-            remaining = [record for record in records if not matches(record)]
+            self._push_selection_undo(records, self._load_exclusion_terms(), self._load_excluded_records())
+            removed_ids = {id(record) for record, _hits in removed_matches}
+            remaining = [record for record in records if id(record) not in removed_ids]
             with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
                 json.dump(remaining, file, ensure_ascii=False, indent=2)
                 file.write("\n")
+            self._save_exclusion_terms(saved_terms)
+            self._save_excluded_records(excluded)
             self.refresh_collection_tabs()
             self.undo_selected_button.configure(state="normal")
-            messagebox.showinfo(
-                "Exclude papers",
-                f"Removed {len(removed)} paper(s) matching: {', '.join(terms)}.",
-            )
+            self._show_exclusion_results(removed_matches)
         except (OSError, json.JSONDecodeError, ValueError) as error:
             messagebox.showerror("Could not exclude papers", str(error))
 
@@ -312,9 +517,19 @@ class SearchApp(tk.Tk):
             return
         previous = self.selected_undo_stack.pop()
         try:
+            if isinstance(previous, dict):
+                records = previous["records"]
+                terms = previous["terms"]
+                excluded = previous["excluded"]
+            else:
+                records = previous
+                terms = self._load_exclusion_terms()
+                excluded = self._load_excluded_records()
             with DEFINITIVE_PATH.open("w", encoding="utf-8") as file:
-                json.dump(previous, file, ensure_ascii=False, indent=2)
+                json.dump(records, file, ensure_ascii=False, indent=2)
                 file.write("\n")
+            self._save_exclusion_terms(terms)
+            self._save_excluded_records(excluded)
             self.refresh_collection_tabs()
             if not self.selected_undo_stack:
                 self.undo_selected_button.configure(state="disabled")
