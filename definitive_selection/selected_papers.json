@@ -328,22 +328,6 @@
     "search_keyword": "MCU"
   },
   {
-    "abstract": "The gluion is a sensor interface that was designed to overcomesome of the limitations of more traditional designs based onmicrocontrollers, which only provide a small, fixed number ofdigital modules such as counters and serial interfaces. These areoften required to handle sensors where the physical parametercannot easily be converted into a voltage. Other sensors arepacked into modules that include converters and communicatevia SPI or I2C. Finallly, many designs require outputcapabilities beyond simple on/off.The gluion approaches these challenges thru its FPGA-baseddesign which allows for a large number of digital I/O modules.It also provides superior flexibility regarding theirconfiguration, resolution, and functionality. In addition, theFPGA enables a software implementation of the host link --- inthe case of the gluion the OSC protocol as well as theunderlying Ethernet layers.",
-    "keywords": "actuators,digital sensors,fpga,osc,sensor interfaces",
-    "url": "https://nime.org/proceedings/2006/nime2006_093.pdf",
-    "doi": "10.5281/zenodo.1176937",
-    "issn": "2220-4806",
-    "address": "Paris, France",
-    "year": "2006",
-    "booktitle": "Proceedings of the International Conference on New Interfaces for Musical Expression",
-    "pages": "93--96",
-    "title": "The Gluion Advantages of an FPGA-based Sensor Interface",
-    "author": "Kartadinata, Sukandar",
-    "ENTRYTYPE": "inproceedings",
-    "ID": "nime2006_Kartadinata",
-    "bibtex": "@inproceedings{nime2006_Kartadinata,\n  author = {Kartadinata, Sukandar},\n  title = {The Gluion Advantages of an FPGA-based Sensor Interface},\n  pages = {93--96},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  year = {2006},\n  address = {Paris, France},\n  issn = {2220-4806},\n  doi = {10.5281/zenodo.1176937},\n  url = {https://nime.org/proceedings/2006/nime2006_093.pdf},\n  keywords = {actuators,digital sensors,fpga,osc,sensor interfaces},\n  abstract = {The gluion is a sensor interface that was designed to overcomesome of the limitations of more traditional designs based onmicrocontrollers, which only provide a small, fixed number ofdigital modules such as counters and serial interfaces. These areoften required to handle sensors where the physical parametercannot easily be converted into a voltage. Other sensors arepacked into modules that include converters and communicatevia SPI or I2C. Finallly, many designs require outputcapabilities beyond simple on/off.The gluion approaches these challenges thru its FPGA-baseddesign which allows for a large number of digital I/O modules.It also provides superior flexibility regarding theirconfiguration, resolution, and functionality. In addition, theFPGA enables a software implementation of the host link --- inthe case of the gluion the OSC protocol as well as theunderlying Ethernet layers.}\n}\n"
-  },
-  {
     "abstract": "Music offers an intriguing context to engage children in electronics, programming and more. Over the last year we been developing a hardware and software toolkit for music called modular-muse. Here we describe the design and goals for these tools and how they have been used in different settings to introduce children to concepts of interaction design for music and sound design. Two exploratory studies which used modular-muse are described here with different approaches; a two day build your own instrument workshop where participants learned how to use both hardware and software concurrently to control synthesized sounds and trigger solenoids, and a middle school music classroom where the focus was only on programming for sound synthesis using the modular-muse Pd library. During the second study, a project called Pd Poems, a teaching progression emerged we call Build-Play-Share-Focus which is also described. ",
     "url": "https://nime.org/proceedings/2015/nime2015_145.pdf",
     "doi": "10.5281/zenodo.1179074",
@@ -678,5 +662,23 @@
     "ID": "nime2025_72",
     "bibtex": "@inproceedings{nime2025_72,\n  author = {Francesco Di Maggio and Bart Hengeveld and Atau Tanaka},\n  title = {Embedded Comparo: Small DSP Systems Side-by-Side},\n  pages = {495--504},\n  numpages = {10},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  editor = {Doga Cavdir and Florent Berthaut},\n  year = {2025},\n  month = {June},\n  address = {Canberra, Australia},\n  issn = {2220-4806},\n  articleno = {72},\n  track = {Paper},\n  doi = {10.5281/zenodo.15698940},\n  url = {https://nime.org/proceedings/2025/nime2025_72.pdf},\n  abstract = {This paper presents a comparative analysis of four embedded platforms designed for real-time audio processing: Bela, Daisy, OWL, and Raspberry Pi. These platforms have become integral tools in the field of digital musical instrument design, offering a variety of workflows, programming environments, and deployment methods. Although each system carries its own distinct strengths and constraints, the current workflow to embed DSP code across multiple devices lacks standardized approaches. To address this challenge, we develop a methodology that focuses on deploying Pure Data patches across all four platforms. Our study is structured around four test patches. Our findings highlight the trade-offs in latency, processing power, and memory constraints across the selected platforms. As a result, we propose a streamlined workflow to deploy Pd patches on each board using Plugdata, the Heavy Compiler, and their respective Web IDEs. As an ongoing contribution to the NIME community, we document our methodologies, workflows, and best practices in an open source repository, which serves as a continuously evolving resource for future research in the hands of musicians, researchers, and developers working with embedded musical systems.}\n}\n",
     "search_keyword": "Embedded Platforms"
+  },
+  {
+    "abstract": "The increasing availability of accessible sensor technologies, single board computers, and prototyping platforms have resulted in a growing number of frameworks explicitly geared towards the design and construction of Digital and Augmented Musical Instruments. Developing such instruments can be facilitated by choosing the most suitable framework for each project. In the process of selecting a framework for implementing an augmented guitar instrument, we have tested three Linux-based open-source platforms that have been designed for real-time sensor interfacing, audio processing, and synthesis. Factors such as acquisition latency, workload measurements, documentation, and software implementation are compared and discussed to determine the suitability of each environment for our particular project.",
+    "url": "https://nime.org/proceedings/2019/nime2019_paper043.pdf",
+    "doi": "10.5281/zenodo.3672934",
+    "issn": "2220-4806",
+    "address": "Porto Alegre, Brazil",
+    "publisher": "UFRGS",
+    "month": "June",
+    "year": "2019",
+    "editor": "Marcelo Queiroz and Anna Xambó Sedó",
+    "booktitle": "Proceedings of the International Conference on New Interfaces for Musical Expression",
+    "pages": "222--227",
+    "title": "A Comparison of Open-Source Linux Frameworks for an Augmented Musical Instrument Implementation",
+    "author": "Eduardo Meneses and Johnty Wang and Sergio Freire and Marcelo Wanderley",
+    "ENTRYTYPE": "inproceedings",
+    "ID": "nime2019_Meneses",
+    "bibtex": "@inproceedings{nime2019_Meneses,\n  author = {Eduardo Meneses and Johnty Wang and Sergio Freire and Marcelo Wanderley},\n  title = {A Comparison of Open-Source Linux Frameworks for an Augmented Musical Instrument Implementation},\n  pages = {222--227},\n  booktitle = {Proceedings of the International Conference on New Interfaces for Musical Expression},\n  editor = {Marcelo Queiroz and Anna Xambó Sedó},\n  year = {2019},\n  month = {June},\n  publisher = {UFRGS},\n  address = {Porto Alegre, Brazil},\n  issn = {2220-4806},\n  doi = {10.5281/zenodo.3672934},\n  url = {https://nime.org/proceedings/2019/nime2019_paper043.pdf},\n  abstract = {The increasing availability of accessible sensor technologies, single board computers, and prototyping platforms have resulted in a growing number of frameworks explicitly geared towards the design and construction of Digital and Augmented Musical Instruments. Developing such instruments can be facilitated by choosing the most suitable framework for each project. In the process of selecting a framework for implementing an augmented guitar instrument, we have tested three Linux-based open-source platforms that have been designed for real-time sensor interfacing, audio processing, and synthesis. Factors such as acquisition latency, workload measurements, documentation, and software implementation are compared and discussed to determine the suitability of each environment for our particular project.}\n}\n"
   }
 ]

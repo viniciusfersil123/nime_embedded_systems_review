@@ -4,9 +4,12 @@
 import subprocess
 import sys
 import json
+import math
+import re
 import shutil
 import webbrowser
 import tkinter as tk
+from collections import Counter
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -102,6 +105,8 @@ class SearchApp(tk.Tk):
         self.selected_undo_stack = []
         self.selected_table = self._create_collection_tab("Selected")
         self.review_table = self._create_collection_tab("To Review")
+        self.tfidf_table = self._create_tfidf_tab()
+        self.bind_all("<Control-f>", self._focus_tfidf_find)
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
         selection_buttons = ttk.Frame(frame)
@@ -212,6 +217,247 @@ class SearchApp(tk.Tk):
         self.collection_checked_by_table = getattr(self, "collection_checked_by_table", {})
         self.collection_checked_by_table[table] = set()
         return table
+
+    def _create_tfidf_tab(self):
+        page = ttk.Frame(self.notebook, padding=16)
+        self.tfidf_page = page
+        self.notebook.add(page, text="TF-IDF")
+        ttk.Label(
+            page,
+            text=(
+                "Scores each paper by cosine similarity to the TF-IDF profile of the current Selected papers. "
+                "Use the ranking as a review aid, not as an automatic inclusion decision."
+            ),
+            wraplength=950,
+            justify="left",
+        ).pack(anchor="w")
+
+        controls = ttk.Frame(page)
+        controls.pack(fill="x", pady=(10, 8))
+        ttk.Button(controls, text="Calculate / refresh scores", command=self.calculate_tfidf_scores).pack(side="left")
+        ttk.Button(controls, text="Move to Selected", command=lambda: self.move_tfidf_record(DEFINITIVE_PATH)).pack(side="left", padx=(8, 0))
+        ttk.Button(controls, text="Move to To Review", command=lambda: self.move_tfidf_record(REVIEW_PATH)).pack(side="left", padx=(8, 0))
+
+        find_bar = ttk.Frame(page)
+        find_bar.pack(fill="x", pady=(0, 8))
+        ttk.Label(find_bar, text="Find in TF-IDF results:").pack(side="left")
+        self.tfidf_find_entry = ttk.Entry(find_bar)
+        self.tfidf_find_entry.pack(side="left", fill="x", expand=True, padx=8)
+        self.tfidf_find_entry.bind("<Return>", lambda _event: self.find_next_tfidf_record())
+        ttk.Button(find_bar, text="Find next", command=self.find_next_tfidf_record).pack(side="left")
+        self.tfidf_status = ttk.Label(page, text="Click Calculate / refresh scores to rank the corpus.")
+        self.tfidf_status.pack(anchor="w", pady=(0, 8))
+
+        table_frame = ttk.Frame(page)
+        table_frame.pack(fill="both", expand=True)
+        columns = ("rank", "score", "year", "title", "status", "evidence")
+        table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
+        for column, title in (
+            ("rank", "Rank"),
+            ("score", "Similarity"),
+            ("year", "Year"),
+            ("title", "Article"),
+            ("status", "Collection status"),
+            ("evidence", "Top contributing terms"),
+        ):
+            table.heading(column, text=title)
+        table.column("rank", width=55, minwidth=45, stretch=False, anchor="center")
+        table.column("score", width=90, minwidth=75, stretch=False, anchor="center")
+        table.column("year", width=65, minwidth=55, stretch=False, anchor="center")
+        table.column("title", width=390, minwidth=180)
+        table.column("status", width=115, minwidth=100, stretch=False)
+        table.column("evidence", width=300, minwidth=140)
+        vertical_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=table.yview)
+        horizontal_scroll = ttk.Scrollbar(table_frame, orient="horizontal", command=table.xview)
+        table.configure(yscrollcommand=vertical_scroll.set, xscrollcommand=horizontal_scroll.set)
+        table.grid(row=0, column=0, sticky="nsew")
+        vertical_scroll.grid(row=0, column=1, sticky="ns")
+        horizontal_scroll.grid(row=1, column=0, sticky="ew")
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+        table.bind("<Double-1>", self.show_tfidf_record)
+        table.bind("<<TreeviewSelect>>", self._show_tfidf_row_status)
+        self.tfidf_records_by_iid = {}
+        return table
+
+    def _focus_tfidf_find(self, _event=None):
+        if self.notebook.select() == str(self.tfidf_page):
+            self.tfidf_find_entry.focus_set()
+            self.tfidf_find_entry.selection_range(0, "end")
+            return "break"
+
+    def find_next_tfidf_record(self) -> None:
+        query = self.tfidf_find_entry.get().strip().casefold()
+        if not query:
+            self.tfidf_find_entry.focus_set()
+            return
+        items = list(self.tfidf_table.get_children())
+        if not items:
+            self.tfidf_status.configure(text="Calculate TF-IDF scores before searching the results.")
+            return
+        selected = self.tfidf_table.selection()
+        start = items.index(selected[0]) + 1 if selected and selected[0] in items else 0
+        search_order = items[start:] + items[:start]
+        for iid in search_order:
+            record = self.tfidf_records_by_iid.get(iid, {})
+            row_text = " ".join(str(value) for value in self.tfidf_table.item(iid, "values"))
+            record_text = " ".join(str(value) for value in record.values() if value is not None)
+            if query in f"{row_text} {record_text}".casefold():
+                self.tfidf_table.selection_set(iid)
+                self.tfidf_table.focus(iid)
+                self.tfidf_table.see(iid)
+                self.tfidf_table.focus_set()
+                self._show_tfidf_row_status()
+                return
+        self.tfidf_status.configure(text=f'No TF-IDF result matched "{self.tfidf_find_entry.get().strip()}".')
+
+    def _show_tfidf_row_status(self, _event=None) -> None:
+        selection = self.tfidf_table.selection()
+        if not selection:
+            return
+        iid = selection[0]
+        rank, score = self.tfidf_table.set(iid, "rank"), self.tfidf_table.set(iid, "score")
+        record = self.tfidf_records_by_iid.get(iid, {})
+        title = record.get("title") or "Untitled"
+        self.tfidf_status.configure(text=f"Rank {rank} · Similarity {score} · {title}")
+
+    @staticmethod
+    def _tfidf_tokens(record: dict) -> list[str]:
+        text = " ".join(str(record.get(field) or "") for field in ("title", "abstract", "keywords"))
+        words = re.findall(r"[^\W_]+(?:[-'][^\W_]+)*", text.casefold(), flags=re.UNICODE)
+        stop_words = {
+            "a", "an", "and", "are", "as", "at", "be", "been", "by", "for", "from", "in",
+            "into", "is", "it", "its", "of", "on", "or", "that", "the", "their", "this", "to",
+            "using", "was", "were", "with", "we", "our", "they", "these", "those", "which",
+        }
+        terms = [word for word in words if word not in stop_words and len(word) > 1]
+        terms.extend(
+            f"{left} {right}"
+            for left, right in zip(words, words[1:])
+            if left not in stop_words and right not in stop_words and len(left) > 1 and len(right) > 1
+        )
+        return terms
+
+    def calculate_tfidf_scores(self) -> None:
+        try:
+            with (BASE_DIR / "nime_papers.json").open(encoding="utf-8") as file:
+                papers = json.load(file)
+            with DEFINITIVE_PATH.open(encoding="utf-8") as file:
+                selected = json.load(file)
+            if REVIEW_PATH.exists():
+                with REVIEW_PATH.open(encoding="utf-8") as file:
+                    review = json.load(file)
+            else:
+                review = []
+            if not isinstance(papers, list) or not isinstance(selected, list) or not isinstance(review, list):
+                raise ValueError("The corpus and collection files must contain lists.")
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror("Could not calculate TF-IDF", str(error))
+            return
+
+        selected_ids = {self._record_identity(record) for record in selected if isinstance(record, dict)}
+        review_ids = {self._record_identity(record) for record in review if isinstance(record, dict)}
+        reference_indices = [
+            index for index, paper in enumerate(papers)
+            if isinstance(paper, dict) and self._record_identity(paper) in selected_ids
+        ]
+        if not reference_indices:
+            messagebox.showinfo("TF-IDF", "No papers in the corpus match the current Selected collection.")
+            return
+
+        counters = [Counter(self._tfidf_tokens(paper)) if isinstance(paper, dict) else Counter() for paper in papers]
+        document_frequency = Counter(term for counter in counters for term in counter)
+        total_documents = max(len(papers), 1)
+        idf = {
+            term: math.log((total_documents + 1) / (frequency + 1)) + 1
+            for term, frequency in document_frequency.items()
+        }
+        vectors = []
+        for counter in counters:
+            weights = {
+                term: (1 + math.log(count)) * idf[term]
+                for term, count in counter.items()
+            }
+            norm = math.sqrt(sum(weight * weight for weight in weights.values()))
+            vectors.append({term: weight / norm for term, weight in weights.items()} if norm else {})
+
+        centroid = Counter()
+        for index in reference_indices:
+            centroid.update(vectors[index])
+        reference_count = len(reference_indices)
+        centroid = {term: weight / reference_count for term, weight in centroid.items()}
+        centroid_norm = math.sqrt(sum(weight * weight for weight in centroid.values()))
+        if not centroid_norm:
+            messagebox.showinfo("TF-IDF", "The selected papers do not contain enough title, abstract, or keyword text to score.")
+            return
+        centroid = {term: weight / centroid_norm for term, weight in centroid.items()}
+
+        scored = []
+        for index, paper in enumerate(papers):
+            if not isinstance(paper, dict):
+                continue
+            vector = vectors[index]
+            contributions = sorted(
+                ((term, weight * centroid.get(term, 0.0)) for term, weight in vector.items()),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+            score = sum(value for _term, value in contributions)
+            identity = self._record_identity(paper)
+            status = "⭐ Selected" if identity in selected_ids else "📝 To Review" if identity in review_ids else "—"
+            evidence = ", ".join(term for term, value in contributions[:4] if value > 0)
+            scored.append((score, paper, status, evidence))
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        self.tfidf_table.delete(*self.tfidf_table.get_children())
+        self.tfidf_records_by_iid.clear()
+        for rank, (score, paper, status, evidence) in enumerate(scored, start=1):
+            iid = self.tfidf_table.insert(
+                "", "end",
+                values=(rank, f"{score:.4f}", paper.get("year", ""), paper.get("title", ""), status, evidence),
+            )
+            self.tfidf_records_by_iid[iid] = paper
+        self.tfidf_status.configure(
+            text=f"Ranked {len(scored)} papers using {reference_count} Selected paper(s) as positive examples. Scores range from 0 to 1."
+        )
+
+    def show_tfidf_record(self, _event=None) -> None:
+        selection = self.tfidf_table.selection()
+        if selection:
+            record = self.tfidf_records_by_iid.get(selection[0])
+            if record:
+                self._show_record_details(record)
+
+    def move_tfidf_record(self, destination: Path) -> None:
+        selection = self.tfidf_table.selection()
+        if not selection:
+            messagebox.showinfo("Move paper", "Select a paper in the TF-IDF table first.")
+            return
+        record = self.tfidf_records_by_iid.get(selection[0])
+        if not record:
+            return
+        current_status = self.tfidf_table.set(selection[0], "status")
+        destination_status = "Selected" if destination == DEFINITIVE_PATH else "To Review"
+        current_collection = "Selected" if current_status == "⭐ Selected" else "To Review" if current_status == "📝 To Review" else None
+        if current_collection == destination_status:
+            messagebox.showinfo("Move paper", f"This paper is already in {destination_status}.")
+            return
+        source_path = DEFINITIVE_PATH if current_collection == "Selected" else REVIEW_PATH if current_collection == "To Review" else None
+        if source_path and source_path.exists():
+            try:
+                with source_path.open(encoding="utf-8") as file:
+                    saved_records = json.load(file)
+                identity = self._record_identity(record)
+                record = next(
+                    (saved for saved in saved_records if isinstance(saved, dict) and self._record_identity(saved) == identity),
+                    record,
+                )
+            except (OSError, json.JSONDecodeError):
+                pass
+        if self._move_or_remove_records([record], destination, add_search_keyword=False):
+            destination_name = "Selected" if destination == DEFINITIVE_PATH else "To Review"
+            self.tfidf_status.configure(text=f"Moved '{record.get('title', 'paper')}' to {destination_name}.")
+            self.calculate_tfidf_scores()
 
     def sort_collection(self, table, column: str) -> None:
         previous_column, descending = self.collection_sort[table]
@@ -590,7 +836,12 @@ class SearchApp(tk.Tk):
         if self._move_or_remove_records(records, None):
             messagebox.showinfo("Remove papers", f"Removed {len(records)} paper(s) from all selections.")
 
-    def _move_or_remove_records(self, records: list, destination: Path | None) -> bool:
+    def _move_or_remove_records(
+        self,
+        records: list,
+        destination: Path | None,
+        add_search_keyword: bool = True,
+    ) -> bool:
         selected_ids = {self._record_identity(record) for record in records}
         collections = {}
         try:
@@ -619,7 +870,7 @@ class SearchApp(tk.Tk):
                     identity = self._record_identity(record)
                     if identity not in present_ids:
                         saved_record = dict(record)
-                        if destination == DEFINITIVE_PATH and self.term_entry.get().strip():
+                        if add_search_keyword and destination == DEFINITIVE_PATH and self.term_entry.get().strip():
                             saved_record.setdefault("search_keyword", self.term_entry.get().strip())
                         destination_items.append(saved_record)
                         present_ids.add(identity)
