@@ -1,0 +1,6 @@
+# Search results are generated on each run.
+/output/*.json
+
+# Python bytecode and cache directories.
+__pycache__/
+*.py[cod]
